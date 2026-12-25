@@ -4,8 +4,8 @@ export function quantiteDans(panier: LignePanier[], idProduit: number): number {
   const ligne = panier.find((l) => l.produit.id === idProduit);
   return ligne ? ligne.quantite : 0;
 }
-// Si le stock est atteint, ...
-// On renvoie un nouveau tableau parce que ...
+// Si le stock est atteint, le panier ne change pas.
+// Sinon on renvoie un nouveau tableau, sans modifier l'ancien.
 export function ajouterAuPanier(panier: LignePanier[], produit: Produit): LignePanier[] {
   const quantite = quantiteDans(panier, produit.id);
   if (quantite >= produit.stock) return panier;
@@ -16,7 +16,8 @@ export function ajouterAuPanier(panier: LignePanier[], produit: Produit): LigneP
 export function retirerDuPanier(panier: LignePanier[], idProduit: number): LignePanier[] {
   return panier.filter((l) => l.produit.id !== idProduit);
 }
-
+// Math.min empêche la quantité de dépasser le stock.
+// filter vient après map pour retirer les lignes tombées à 0.
 export function changerQuantite(panier: LignePanier[], idProduit: number, ecart: number): LignePanier[] {
   return panier
     .map((l) =>
