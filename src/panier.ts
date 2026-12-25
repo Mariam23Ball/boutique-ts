@@ -4,7 +4,8 @@ export function quantiteDans(panier: LignePanier[], idProduit: number): number {
   const ligne = panier.find((l) => l.produit.id === idProduit);
   return ligne ? ligne.quantite : 0;
 }
-
+// Si le stock est atteint, ...
+// On renvoie un nouveau tableau parce que ...
 export function ajouterAuPanier(panier: LignePanier[], produit: Produit): LignePanier[] {
   const quantite = quantiteDans(panier, produit.id);
   if (quantite >= produit.stock) return panier;
