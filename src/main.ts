@@ -1,10 +1,9 @@
 import "./style.css";
 import { catalogue } from "./catalogue.ts";
 import { estTri, formatPrix, trierProduits } from "./outils.ts";
-import { ajouterAuPanier, changerQuantite, nombreArticles, quantiteDans, retirerDuPanier, totalPanier } from "./panier.ts";
+import { ajouterAuPanier, changerQuantite, codeValide, nombreArticles, quantiteDans, resumeCommande, retirerDuPanier } from "./panier.ts";
 import type { LignePanier, Produit, Tri } from "./types.ts";
 
-// 1. Récupérer les éléments de la page. querySelector peut renvoyer null : on vérifie une fois pour toutes.
 function trouver<T extends HTMLElement>(selecteur: string): T {
   const element = document.querySelector<T>(selecteur);
   if (!element) {
@@ -22,12 +21,25 @@ const filtreCategorie = trouver<HTMLSelectElement>("#filtre-categorie");
 const messageVide = trouver<HTMLParagraphElement>("#panier-vide");
 const boutonVider = trouver<HTMLButtonElement>("#vider");
 const choixTri = trouver<HTMLSelectElement>("#tri");
-let tri: Tri = "aucun";
+const formPromo = trouver<HTMLFormElement>("#form-promo");
+const champCode = trouver<HTMLInputElement>("#code-promo");
+const messagePromo = trouver<HTMLParagraphElement>("#message-promo");
+const zoneSousTotal = trouver<HTMLSpanElement>("#sous-total");
+const zoneRemise = trouver<HTMLSpanElement>("#remise");
+const zoneLivraison = trouver<HTMLSpanElement>("#livraison");
 
-// 2. L'état de l'application : le contenu du panier
 let panier: LignePanier[] = [];
+let tri: Tri = "aucun";
+let codeApplique = "";
 
-// 3. Le catalogue
+function creerBouton(texte: string, action: () => void): HTMLButtonElement {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.textContent = texte;
+  bouton.addEventListener("click", action);
+  return bouton;
+}
+
 function creerCarte(produit: Produit): HTMLElement {
   const carte = document.createElement("article");
   carte.className = "carte";
@@ -39,12 +51,12 @@ function creerCarte(produit: Produit): HTMLElement {
   prix.className = "prix";
   prix.textContent = formatPrix(produit.prix);
 
-   const reste = produit.stock - quantiteDans(panier, produit.id);
-
+  const reste = produit.stock - quantiteDans(panier, produit.id);
   const stock = document.createElement("p");
-  const bouton = document.createElement("button");
-  bouton.type = "button";
-  bouton.textContent = "Ajouter au panier";
+  const bouton = creerBouton("Ajouter au panier", () => {
+    panier = ajouterAuPanier(panier, produit);
+    afficherPanier();
+  });
 
   if (produit.stock === 0) {
     stock.textContent = "Rupture de stock";
@@ -56,10 +68,6 @@ function creerCarte(produit: Produit): HTMLElement {
     bouton.disabled = true;
   } else {
     stock.textContent = reste <= 3 ? `Plus que ${reste} disponible(s)` : `En stock : ${reste}`;
-    bouton.addEventListener("click", () => {
-      panier = ajouterAuPanier(panier, produit);
-      afficherPanier();
-    });
   }
 
   carte.append(titre, prix, stock, bouton);
@@ -77,7 +85,7 @@ function produitsAffiches(): Produit[] {
 }
 
 function afficherCatalogue(): void {
-    const produits = trierProduits(produitsAffiches(), tri);
+  const produits = trierProduits(produitsAffiches(), tri);
   if (produits.length === 0) {
     zoneCatalogue.textContent = "Aucun produit ne correspond à votre recherche.";
     return;
@@ -85,32 +93,21 @@ function afficherCatalogue(): void {
   zoneCatalogue.replaceChildren(...produits.map(creerCarte));
 }
 
-// 4. Le panier
 function creerLignePanier(ligne: LignePanier): HTMLLIElement {
   const li = document.createElement("li");
+  const id = ligne.produit.id;
 
-  const moins = document.createElement("button");
-  moins.type = "button";
-  moins.textContent = "-";
-  moins.addEventListener("click", () => {
-    panier = changerQuantite(panier, ligne.produit.id, -1);
+  const moins = creerBouton("-", () => {
+    panier = changerQuantite(panier, id, -1);
     afficherPanier();
   });
-
-  const plus = document.createElement("button");
-  plus.type = "button";
-  plus.textContent = "+";
+  const plus = creerBouton("+", () => {
+    panier = changerQuantite(panier, id, 1);
+    afficherPanier();
+  });
   plus.disabled = ligne.quantite >= ligne.produit.stock;
-  plus.addEventListener("click", () => {
-    panier = changerQuantite(panier, ligne.produit.id, 1);
-    afficherPanier();
-  });
-
-  const retirer = document.createElement("button");
-  retirer.type = "button";
-  retirer.textContent = "Retirer";
-  retirer.addEventListener("click", () => {
-    panier = retirerDuPanier(panier, ligne.produit.id);
+  const retirer = creerBouton("Retirer", () => {
+    panier = retirerDuPanier(panier, id);
     afficherPanier();
   });
 
@@ -121,28 +118,44 @@ function creerLignePanier(ligne: LignePanier): HTMLLIElement {
 
 function afficherPanier(): void {
   listePanier.replaceChildren(...panier.map(creerLignePanier));
-  zoneTotal.textContent = formatPrix(totalPanier(panier));
+  const resume = resumeCommande(panier, codeApplique);
+  zoneSousTotal.textContent = formatPrix(resume.sousTotal);
+  zoneRemise.textContent = formatPrix(resume.remise);
+  zoneLivraison.textContent = resume.livraison === 0 ? "Offerte" : formatPrix(resume.livraison);
+  zoneTotal.textContent = formatPrix(resume.total);
   compteur.textContent = String(nombreArticles(panier));
   messageVide.hidden = panier.length > 0;
   boutonVider.disabled = panier.length === 0;
-    afficherCatalogue();
+  afficherCatalogue();
 }
 
-// 5. Les filtres : on réaffiche le catalogue à chaque saisie ou changement de catégorie
 champRecherche.addEventListener("input", afficherCatalogue);
 filtreCategorie.addEventListener("change", afficherCatalogue);
 
-afficherCatalogue();
-boutonVider.addEventListener("click", () => {
-  if (confirm("Vider le panier ?")) {
-    panier = [];
-    afficherPanier();
-  }
-});
-afficherPanier();
 choixTri.addEventListener("change", () => {
   if (estTri(choixTri.value)) {
     tri = choixTri.value;
     afficherCatalogue();
   }
 });
+
+boutonVider.addEventListener("click", () => {
+  if (confirm("Vider le panier ?")) {
+    panier = [];
+    afficherPanier();
+  }
+});
+
+formPromo.addEventListener("submit", (evenement) => {
+  evenement.preventDefault();
+  if (codeValide(champCode.value)) {
+    codeApplique = champCode.value;
+    messagePromo.textContent = "Code TERANGA10 appliqué : 10 % de remise.";
+  } else {
+    codeApplique = "";
+    messagePromo.textContent = "Code inconnu.";
+  }
+  afficherPanier();
+});
+
+afficherPanier();
