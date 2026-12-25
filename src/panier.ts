@@ -42,7 +42,8 @@ export const FRAIS_LIVRAISON = 2000;
 export function codeValide(code: string): boolean {
   return code.trim().toUpperCase() === CODE_PROMO;
 }
-
+// Calcule le sous-total, la remise, la livraison et le total.
+// La livraison est offerte à partir de 30 000 F après remise.
 export function resumeCommande(panier: LignePanier[], code: string): Resume {
   const sousTotal = totalPanier(panier);
   const remise = codeValide(code) ? Math.round(sousTotal * TAUX_REMISE) : 0;
